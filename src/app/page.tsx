@@ -262,16 +262,21 @@ export default function SupabaseScheduleCalendar() {
 	supabase.auth
   	.getUser()
   	.then(({ data, error }) => {
-    	if (!mounted) return;
-    	if (error) {
-      	console.error(
-        	"認証確認エラー:",
-        	error
-      	);
-    	}
-    	setUser(data.user ?? null);
-    	setAuthLoading(false);
-  	});
+  console.log("AUTH DATA", data);
+  console.log("AUTH ERROR", error);
+
+  if (!mounted) return;
+
+  if (error) {
+    console.error(
+      "認証確認エラー:",
+      error
+    );
+  }
+
+  setUser(data.user ?? null);
+  setAuthLoading(false);
+});
 	const { data: listener } =
   	supabase.auth.onAuthStateChange(
     	(_event, session) => {
@@ -343,47 +348,66 @@ export default function SupabaseScheduleCalendar() {
   // =====================================================
   // 月別メモ取得
   // =====================================================
-  const loadMemos = useCallback(async () => {
-	if (!user) return;
-	const requestId = ++memoRequestId.current;
-	setMemoLoading(true);
-	setMemoMessage("");
-	// 月変更時に前月のメモを表示しない
-	setLoadedMemoMonth(null);
-	setMemos({});
-	setMyMemoDraft("");
-	const { data, error } = await supabase
-  	.from("memos")
-  	.select("user_id, memo_month, content")
-  	.eq("memo_month", targetMonth);
-	// 古い月の通信結果なら無視
-	if (requestId !== memoRequestId.current) {
-  	return;
-	}
-	if (error) {
-  	setMemoMessage(
-    	`メモの読み込みに失敗しました：${error.message}`
-  	);
-  	setMemoLoading(false);
-  	return;
-	}
-	const next: MemoMap = {};
-	((data ?? []) as MemoRow[]).forEach(
-  	(row) => {
-    	next[row.user_id] = row.content;
-  	}
-	);
-	setMemos(next);
-	setMyMemoDraft(next[user.id] ?? "");
-	setLoadedMemoMonth(targetMonth);
-	setMemoLoading(false);
-  }, [user?.id, targetMonth]);
-  useEffect(() => {
-	loadMemos();
-	return () => {
-  	memoRequestId.current += 1;
-	};
-  }, [loadMemos]);
+ 
+const loadMemos = useCallback(async () => {
+  console.log("USER", user);
+
+  if (!user) {
+    setMemoLoading(false);
+    return;
+  }
+
+  const requestId = ++memoRequestId.current;
+
+  setMemoLoading(true);
+  setMemoMessage("");
+
+  // 月変更時に前月のメモを表示しない
+  setLoadedMemoMonth(null);
+  setMemos({});
+  setMyMemoDraft("");
+
+  const { data, error } = await supabase
+    .from("memos")
+    .select("user_id, memo_month, content")
+    .eq("memo_month", targetMonth);
+
+  console.log("MEMO DATA", data);
+  console.log("MEMO ERROR", error);
+
+  // 古い月の通信結果なら無視
+  if (requestId !== memoRequestId.current) {
+    return;
+  }
+
+  if (error) {
+    setMemoMessage(
+      `メモの読み込みに失敗しました：${error.message}`
+    );
+    setMemoLoading(false);
+    return;
+  }
+
+  const next: MemoMap = {};
+
+  ((data ?? []) as MemoRow[]).forEach((row) => {
+    next[row.user_id] = row.content;
+  });
+
+  setMemos(next);
+  setMyMemoDraft(next[user.id] ?? "");
+  setLoadedMemoMonth(targetMonth);
+  setMemoLoading(false);
+}, [user?.id, targetMonth]);
+
+useEffect(() => {
+  loadMemos();
+
+  return () => {
+    memoRequestId.current += 1;
+  };
+}, [loadMemos]);
+
   // =====================================================
   // Discordログイン
   // =====================================================
