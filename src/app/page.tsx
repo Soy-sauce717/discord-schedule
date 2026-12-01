@@ -608,7 +608,6 @@ console.log("MEMO ERROR", error);
     	[user.id]: memo,
   	}));
   	setMemoMessage("保存しました。");
-  	);
 	}
 	setMemoSaving(false);
   };
