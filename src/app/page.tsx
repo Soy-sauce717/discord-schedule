@@ -607,8 +607,7 @@ console.log("MEMO ERROR", error);
     	...current,
     	[user.id]: memo,
   	}));
-  	setMemoMessage(
-    	`year年{month + 1}月のメモを保存しました。`
+  	setMemoMessage("保存しました。");
   	);
 	}
 	setMemoSaving(false);
@@ -1003,7 +1002,7 @@ console.log("MEMO ERROR", error);
                       	!isCurrentMonthLoaded
                     	}
                     	rows={4}
-                    	placeholder={`year年{month + 1}月の予定に関する補足や希望時間などを入力してください`}
+                    	placeholder="予定に関する補足や希望時間などを入力してください。"
                     	className="w-full resize-y rounded-xl border border-blue-200 bg-white p-3 text-sm leading-6 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:opacity-60"
                   	/>
                   	<div className="mt-2 flex items-center justify-between">
