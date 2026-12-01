@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -41,6 +42,7 @@ type ScheduleRow = {
 };
 type MemoRow = {
   user_id: string;
+  memo_month: string;
   content: string;
 };
 type DayStatusMap = Record<
@@ -55,17 +57,20 @@ const statusMeta = {
   ok: {
 	symbol: "〇",
 	label: "参加できる",
-	tone: "border-emerald-200 bg-emerald-50 text-emerald-700",
+	tone:
+  	"border-emerald-200 bg-emerald-50 text-emerald-700",
   },
   maybe: {
 	symbol: "△",
 	label: "未定・条件付き",
-	tone: "border-amber-200 bg-amber-50 text-amber-700",
+	tone:
+  	"border-amber-200 bg-amber-50 text-amber-700",
   },
   ng: {
 	symbol: "×",
 	label: "参加できない",
-	tone: "border-rose-200 bg-rose-50 text-rose-700",
+	tone:
+  	"border-rose-200 bg-rose-50 text-rose-700",
   },
 };
 // =====================================================
@@ -73,22 +78,31 @@ const statusMeta = {
 // =====================================================
 function localDateKey(date: Date) {
   const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-
-  return `${y}-${m}-${d}`;
+  const m = String(
+	date.getMonth() + 1
+  ).padStart(2, "0");
+  const d = String(
+	date.getDate()
+  ).padStart(2, "0");
+  return `y-{m}-${d}`;
 }
 function monthRange(year: number, month: number) {
   return {
-	start: localDateKey(new Date(year, month, 1)),
-	end: localDateKey(new Date(year, month + 1, 1)),
+	start: localDateKey(
+  	new Date(year, month, 1)
+	),
+	end: localDateKey(
+  	new Date(year, month + 1, 1)
+	),
   };
 }
 // =====================================================
 // アイコン
 // =====================================================
 function fallbackAvatar(name: string) {
-  return `https://api.dicebear.com/9.x/thumbs/svg?seed=${encodeURIComponent(name)}`;
+  return `https://api.dicebear.com/9.x/thumbs/svg?seed=${encodeURIComponent(
+	name
+  )}`;
 }
 function StatusAvatar({
   profile,
@@ -110,7 +124,8 @@ function StatusAvatar({
     	style={{
       	width: size,
       	height: size,
-      	clipPath: "polygon(50% 0%, 100% 100%, 0% 100%)",
+      	clipPath:
+        	"polygon(50% 0%, 100% 100%, 0% 100%)",
       	backgroundColor: "#7c3aed",
     	}}
   	>
@@ -146,78 +161,117 @@ function StatusAvatar({
 // メイン
 // =====================================================
 export default function SupabaseScheduleCalendar() {
- const [today, setToday] = useState<Date | null>(null);
-
-const [cursor, setCursor] = useState(
-  new Date(2025, 0, 1)
-);
-useEffect(() => {
-  const now = new Date();
-
-  setToday(now);
-
-  setCursor(
-    new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      1
-    )
+  // ---------------------------------------------------
+  // 現在日時
+  // ---------------------------------------------------
+  const [today, setToday] = useState<Date | null>(
+	null
   );
-}, []);
-  const [user, setUser] = useState<User | null>(null);
-  const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [statuses, setStatuses] = useState<DayStatusMap>({});
+  const [cursor, setCursor] = useState(
+	new Date(2025, 0, 1)
+  );
+  useEffect(() => {
+	const now = new Date();
+	setToday(now);
+	setCursor(
+  	new Date(
+    	now.getFullYear(),
+    	now.getMonth(),
+    	1
+  	)
+	);
+  }, []);
+  // ---------------------------------------------------
+  // 基本State
+  // ---------------------------------------------------
+  const [user, setUser] = useState<User | null>(
+	null
+  );
+  const [profiles, setProfiles] = useState<
+	Profile[]
+  >([]);
+  const [statuses, setStatuses] =
+	useState<DayStatusMap>({});
   const [selectedDate, setSelectedDate] =
 	useState<Date | null>(null);
-  const [authLoading, setAuthLoading] = useState(true);
-  const [calendarLoading, setCalendarLoading] = useState(false);
+  const [authLoading, setAuthLoading] =
+	useState(true);
+  const [calendarLoading, setCalendarLoading] =
+	useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   // ---------------------------------------------------
   // メモ用State
   // ---------------------------------------------------
   const [memos, setMemos] = useState<MemoMap>({});
-  const [myMemoDraft, setMyMemoDraft] = useState("");
-  const [memoSaving, setMemoSaving] = useState(false);
-  const [memoLoading, setMemoLoading] = useState(false);
-  const [memoMessage, setMemoMessage] = useState("");
+  const [myMemoDraft, setMyMemoDraft] =
+	useState("");
+  const [memoSaving, setMemoSaving] =
+	useState(false);
+  const [memoLoading, setMemoLoading] =
+	useState(false);
+  const [memoMessage, setMemoMessage] =
+	useState("");
+  // どの月のメモを読み込み済みか管理
+  const [loadedMemoMonth, setLoadedMemoMonth] =
+	useState<string | null>(null);
+  // 古い通信結果が新しい月の表示を上書きしないようにする
+  const memoRequestId = useRef(0);
   // ---------------------------------------------------
   // 基本情報
   // ---------------------------------------------------
   const year = cursor.getFullYear();
   const month = cursor.getMonth();
+  // 今表示している月
+  const targetMonth = localDateKey(
+	new Date(year, month, 1)
+  );
   const currentProfile =
-	profiles.find((p) => p.id === user?.id) ?? null;
+	profiles.find(
+  	(p) => p.id === user?.id
+	) ?? null;
   // ---------------------------------------------------
   // カレンダー42マス
   // ---------------------------------------------------
   const cells = useMemo(() => {
-	const firstDay = new Date(year, month, 1).getDay();
+	const firstDay = new Date(
+  	year,
+  	month,
+  	1
+	).getDay();
 	const daysInMonth = new Date(
   	year,
   	month + 1,
   	0
 	).getDate();
-	return Array.from({ length: 42 }, (_, index) => {
-  	const day = index - firstDay + 1;
-  	return day >= 1 && day <= daysInMonth
-    	? new Date(year, month, day)
-    	: null;
-	});
+	return Array.from(
+  	{ length: 42 },
+  	(_, index) => {
+    	const day = index - firstDay + 1;
+    	return day >= 1 && day <= daysInMonth
+      	? new Date(year, month, day)
+      	: null;
+  	}
+	);
   }, [year, month]);
   // =====================================================
   // Discord認証
   // =====================================================
   useEffect(() => {
 	let mounted = true;
-	supabase.auth.getUser().then(({ data, error }) => {
-  	if (!mounted) return;
-  	if (error) {
-    	console.error("認証確認エラー:", error);
-  	}
-  	setUser(data.user ?? null);
-  	setAuthLoading(false);
-	});
+	supabase.auth
+  	.getUser()
+  	.then(({ data, error }) => {
+    	if (!mounted) return;
+    	if (error) {
+      	console.error(
+        	"認証確認エラー:",
+        	error
+      	);
+    	}
+    	setUser(data.user ?? null);
+    	setAuthLoading(false);
+  	});
 	const { data: listener } =
   	supabase.auth.onAuthStateChange(
     	(_event, session) => {
@@ -237,7 +291,10 @@ useEffect(() => {
   const loadMonth = useCallback(async () => {
 	if (!user) return;
 	setCalendarLoading(true);
-	const { start, end } = monthRange(year, month);
+	const { start, end } = monthRange(
+  	year,
+  	month
+	);
 	const [profilesResult, schedulesResult] =
   	await Promise.all([
     	supabase
@@ -248,11 +305,16 @@ useEffect(() => {
       	.order("display_name"),
     	supabase
       	.from("schedules")
-      	.select("user_id, schedule_date, status")
+      	.select(
+        	"user_id, schedule_date, status"
+      	)
       	.gte("schedule_date", start)
       	.lt("schedule_date", end),
   	]);
-	if (profilesResult.error || schedulesResult.error) {
+	if (
+  	profilesResult.error ||
+  	schedulesResult.error
+	) {
   	setMessage(
     	profilesResult.error?.message ||
       	schedulesResult.error?.message ||
@@ -261,14 +323,17 @@ useEffect(() => {
   	setCalendarLoading(false);
   	return;
 	}
-	setProfiles((profilesResult.data ?? []) as Profile[]);
-	const next: DayStatusMap = {};
-	((schedulesResult.data ?? []) as ScheduleRow[]).forEach(
-  	(row) => {
-    	next[row.schedule_date] ??= {};
-    	next[row.schedule_date][row.user_id] = row.status;
-  	}
+	setProfiles(
+  	(profilesResult.data ?? []) as Profile[]
 	);
+	const next: DayStatusMap = {};
+	(
+  	(schedulesResult.data ?? []) as ScheduleRow[]
+	).forEach((row) => {
+  	next[row.schedule_date] ??= {};
+  	next[row.schedule_date][row.user_id] =
+    	row.status;
+	});
 	setStatuses(next);
 	setCalendarLoading(false);
   }, [user?.id, year, month]);
@@ -276,15 +341,25 @@ useEffect(() => {
 	loadMonth();
   }, [loadMonth]);
   // =====================================================
-  // メモ取得
+  // 月別メモ取得
   // =====================================================
   const loadMemos = useCallback(async () => {
 	if (!user) return;
+	const requestId = ++memoRequestId.current;
 	setMemoLoading(true);
 	setMemoMessage("");
+	// 月変更時に前月のメモを表示しない
+	setLoadedMemoMonth(null);
+	setMemos({});
+	setMyMemoDraft("");
 	const { data, error } = await supabase
   	.from("memos")
-  	.select("user_id, content");
+  	.select("user_id, memo_month, content")
+  	.eq("memo_month", targetMonth);
+	// 古い月の通信結果なら無視
+	if (requestId !== memoRequestId.current) {
+  	return;
+	}
 	if (error) {
   	setMemoMessage(
     	`メモの読み込みに失敗しました：${error.message}`
@@ -293,54 +368,74 @@ useEffect(() => {
   	return;
 	}
 	const next: MemoMap = {};
-	((data ?? []) as MemoRow[]).forEach((row) => {
-  	next[row.user_id] = row.content;
-	});
+	((data ?? []) as MemoRow[]).forEach(
+  	(row) => {
+    	next[row.user_id] = row.content;
+  	}
+	);
 	setMemos(next);
 	setMyMemoDraft(next[user.id] ?? "");
+	setLoadedMemoMonth(targetMonth);
 	setMemoLoading(false);
-  }, [user?.id]);
+  }, [user?.id, targetMonth]);
   useEffect(() => {
 	loadMemos();
+	return () => {
+  	memoRequestId.current += 1;
+	};
   }, [loadMemos]);
   // =====================================================
-  // ログイン
+  // Discordログイン
   // =====================================================
   const login = async () => {
-	const { error } = await supabase.auth.signInWithOAuth({
-  	provider: "discord",
-  	options: {
-    	redirectTo: window.location.origin,
-  	},
-	});
+	const { error } =
+  	await supabase.auth.signInWithOAuth({
+    	provider: "discord",
+    	options: {
+      	redirectTo: window.location.origin,
+    	},
+  	});
 	if (error) {
-  	console.error("Discordログインエラー:", error);
+  	console.error(
+    	"Discordログインエラー:",
+    	error
+  	);
 	}
   };
   // =====================================================
   // ログアウト
   // =====================================================
   const logout = async () => {
-	const { error } = await supabase.auth.signOut();
+	const { error } =
+  	await supabase.auth.signOut();
 	if (error) {
-  	console.error("ログアウトエラー:", error);
+  	console.error(
+    	"ログアウトエラー:",
+    	error
+  	);
   	return;
 	}
+	memoRequestId.current += 1;
 	setUser(null);
 	setProfiles([]);
 	setStatuses({});
 	setMemos({});
 	setMyMemoDraft("");
+	setLoadedMemoMonth(null);
 	setSelectedDate(null);
   };
   // =====================================================
   // 〇 △ × 保存
   // =====================================================
   const saveStatus = async (status: Status) => {
-	if (!user || !selectedDate || saving) return;
+	if (!user || !selectedDate || saving) {
+  	return;
+	}
 	setSaving(true);
 	setMessage("");
-	const scheduleDate = localDateKey(selectedDate);
+	const scheduleDate = localDateKey(
+  	selectedDate
+	);
 	const { error } = await supabase
   	.from("schedules")
   	.upsert(
@@ -350,19 +445,23 @@ useEffect(() => {
       	status,
     	},
     	{
-      	onConflict: "user_id,schedule_date",
+      	onConflict:
+        	"user_id,schedule_date",
     	}
   	);
 	if (error) {
-  	setMessage(`保存できませんでした：${error.message}`);
+  	setMessage(
+    	`保存できませんでした：${error.message}`
+  	);
 	} else {
   	setStatuses((current) => ({
-    	...current,
-    	[scheduleDate]: {
-      	...(current[scheduleDate] ?? {}),
-      	[user.id]: status,
-    	},
-  	}));
+  ...current,
+  [scheduleDate]: {
+	...(current[scheduleDate] ?? {}),
+	[user.id]: status,
+  },
+}));
+
   	setMessage("予定を保存しました。");
 	}
 	setSaving(false);
@@ -371,10 +470,14 @@ useEffect(() => {
   // 未回答に戻す
   // =====================================================
   const clearStatus = async () => {
-	if (!user || !selectedDate || saving) return;
+	if (!user || !selectedDate || saving) {
+  	return;
+	}
 	setSaving(true);
 	setMessage("");
-	const scheduleDate = localDateKey(selectedDate);
+	const scheduleDate = localDateKey(
+  	selectedDate
+	);
 	const { error } = await supabase
   	.from("schedules")
   	.delete()
@@ -403,58 +506,85 @@ useEffect(() => {
 	setSaving(false);
   };
   // =====================================================
-  // 自分のメモ保存
+  // 月別メモ保存
   // =====================================================
- const saveMyMemo = async () => {
-  if (!user || memoSaving || memoLoading) return;
-  setMemoSaving(true);
-  setMemoMessage("");
-  const memo = myMemoDraft;
-
-	// 空白・改行だけなら削除
+  const saveMyMemo = async () => {
+	if (
+  	!user ||
+  	memoSaving ||
+  	memoLoading ||
+  	loadedMemoMonth !== targetMonth
+	) {
+  	return;
+	}
+	setMemoSaving(true);
+	setMemoMessage("");
+	const memo = myMemoDraft;
+	// 保存対象月を確定
+	const savingMonth = targetMonth;
+	// -------------------------------------------------
+	// 空白・改行だけなら対象月のメモを削除
+	// -------------------------------------------------
 	if (memo.trim() === "") {
   	const { error } = await supabase
     	.from("memos")
     	.delete()
-    	.eq("user_id", user.id);
+    	.eq("user_id", user.id)
+    	.eq("memo_month", savingMonth);
   	if (error) {
     	setMemoMessage(
       	`メモを削除できませんでした：${error.message}`
     	);
   	} else {
-    	setMemos((current) => {
-      	const next = { ...current };
-      	delete next[user.id];
-      	return next;
-    	});
-    	setMyMemoDraft("");
-    	setMemoMessage("メモを削除しました。");
+    	// 別の月に切り替わっていたら画面は更新しない
+    	if (savingMonth === targetMonth) {
+      	setMemos((current) => {
+        	const next = { ...current };
+        	delete next[user.id];
+        	return next;
+      	});
+      	setMyMemoDraft("");
+      	setMemoMessage(
+        	"この月のメモを削除しました。"
+      	);
+    	}
   	}
   	setMemoSaving(false);
   	return;
 	}
-	// メモ保存
-	const { error } = await supabase
-  	.from("memos")
-  	.upsert(
-    	{
-      	user_id: user.id,
-      	content: memo,
-    	},
-    	{
-      	onConflict: "user_id",
-    	}
-  	);
+	// -------------------------------------------------
+	// 月別メモを保存
+	// -------------------------------------------------
+	const { data, error } = await supabase
+  .from("memos")
+  .upsert(
+    {
+      user_id: user.id,
+      memo_month: savingMonth,
+      content: memo,
+    },
+    {
+      onConflict: "user_id,memo_month",
+    }
+  )
+  .select();
+
+console.log("MEMO DATA", data);
+console.log("MEMO ERROR", error);
 	if (error) {
-  	setMemoMessage(
-    	`メモを保存できませんでした：${error.message}`
-  	);
-	} else {
+  console.log(error);
+
+  setMemoMessage(
+    `メモを保存できませんでした：${JSON.stringify(error)}`
+  );
+} else {
   	setMemos((current) => ({
     	...current,
     	[user.id]: memo,
   	}));
-  	setMemoMessage("メモを保存しました。");
+  	setMemoMessage(
+    	`year年{month + 1}月のメモを保存しました。`
+  	);
 	}
 	setMemoSaving(false);
   };
@@ -529,7 +659,9 @@ useEffect(() => {
           	<img
             	src={
               	currentProfile.avatar_url ||
-              	fallbackAvatar(currentProfile.display_name)
+              	fallbackAvatar(
+                	currentProfile.display_name
+              	)
             	}
             	alt={currentProfile.display_name}
             	className="h-9 w-9 rounded-full border-2 border-blue-500 object-cover"
@@ -565,7 +697,9 @@ useEffect(() => {
               	variant="outline"
               	size="icon"
               	onClick={() =>
-                	setCursor(new Date(year, month - 1, 1))
+                	setCursor(
+                  	new Date(year, month - 1, 1)
+                	)
               	}
             	>
               	<ChevronLeft />
@@ -577,18 +711,25 @@ useEffect(() => {
               	variant="outline"
               	size="icon"
               	onClick={() =>
-                	setCursor(new Date(year, month + 1, 1))
+                	setCursor(
+                  	new Date(year, month + 1, 1)
+                	)
               	}
             	>
               	<ChevronRight />
             	</Button>
           	</div>
           	<div className="flex items-center gap-2">
+            	{/* 年選択 */}
             	<select
               	value={year}
               	onChange={(e) =>
                 	setCursor(
-                  	new Date(Number(e.target.value), month, 1)
+                  	new Date(
+                    	Number(e.target.value),
+                    	month,
+    	1
+                  	)
                 	)
               	}
               	className="h-9 w-[88px] rounded-xl border px-2 text-xs"
@@ -596,40 +737,54 @@ useEffect(() => {
               	{Array.from(
                 	{ length: 11 },
                 	(_, i) =>
-  (today?.getFullYear() ?? 2025) - 5 + i
+                  	(today?.getFullYear() ?? 2025) -
+                  	5 +
+                  	i
               	).map((value) => (
-                	<option key={value} value={value}>
+                	<option
+                  	key={value}
+                  	value={value}
+                	>
                   	{value}年
                 	</option>
               	))}
             	</select>
+            	{/* 月選択 */}
             	<select
               	value={month}
               	onChange={(e) =>
                 	setCursor(
-                  	new Date(year, Number(e.target.value), 1)
+                  	new Date(
+                    	year,
+                    	Number(e.target.value),
+                    	1
+                  	)
                 	)
               	}
               	className="h-9 w-[72px] rounded-xl border px-2 text-xs"
             	>
-              	{Array.from({ length: 12 }, (_, i) => (
-                	<option key={i} value={i}>
-                  	{i + 1}月
-                	</option>
-              	))}
+              	{Array.from(
+                	{ length: 12 },
+                	(_, i) => (
+                  	<option key={i} value={i}>
+                    	{i + 1}月
+                  	</option>
+                	)
+              	)}
             	</select>
+            	{/* 今月 */}
             	<Button
               	variant="secondary"
               	className="h-9"
               	onClick={() =>
                 	setCursor(
                   	today
-  ? new Date(
-      today.getFullYear(),
-      today.getMonth(),
-      1
-    )
-  : new Date(2025, 0, 1)
+                    	? new Date(
+                        	today.getFullYear(),
+                        	today.getMonth(),
+                        	1
+                      	)
+                    	: new Date(2025, 0, 1)
                 	)
               	}
             	>
@@ -641,22 +796,28 @@ useEffect(() => {
       	<CardContent className="h-[688px] p-0">
         	{/* 曜日 */}
         	<div className="grid h-11 grid-cols-7 border-b bg-slate-50 text-xs font-semibold">
-          	{["日", "月", "火", "水", "木", "金", "土"].map(
-            	(label, i) => (
-              	<div
-                	key={label}
-                	className={`flex items-center justify-center ${
-                  	i === 0
-                    	? "text-rose-500"
-                    	: i === 6
-                    	? "text-blue-500"
-                    	: "text-slate-500"
-                	}`}
-              	>
-                	{label}
-              	</div>
-            	)
-          	)}
+          	{[
+            	"日",
+            	"月",
+            	"火",
+            	"水",
+            	"木",
+            	"金",
+            	"土",
+          	].map((label, i) => (
+            	<div
+              	key={label}
+              	className={`flex items-center justify-center ${
+                	i === 0
+                  	? "text-rose-500"
+                  	: i === 6
+                  	? "text-blue-500"
+                  	: "text-slate-500"
+              	}`}
+            	>
+              	{label}
+            	</div>
+          	))}
         	</div>
         	{/* 日付42マス */}
         	<div className="relative grid h-[644px] grid-cols-7 grid-rows-6">
@@ -682,8 +843,9 @@ useEffect(() => {
                 	day[profile.id] === "maybe"
             	);
             	const isToday =
-  today !== null &&
-  date.toDateString() === today.toDateString();
+              	today !== null &&
+              	date.toDateString() ===
+                	today.toDateString();
             	return (
               	<motion.button
                 	key={key}
@@ -706,13 +868,15 @@ useEffect(() => {
                   	{date.getDate()}
                 	</span>
                 	<div className="mt-2 grid grid-cols-4 place-items-center gap-1">
-                  	{visible.slice(0, 8).map((profile) => (
-                    	<StatusAvatar
-                      	key={profile.id}
-                      	profile={profile}
-                      	status={day[profile.id]}
-                    	/>
-                  	))}
+                  	{visible.slice(0, 8).map(
+                    	(profile) => (
+                      	<StatusAvatar
+                        	key={profile.id}
+                        	profile={profile}
+                        	status={day[profile.id]}
+                      	/>
+                    	)
+                  	)}
                 	</div>
               	</motion.button>
             	);
@@ -721,26 +885,27 @@ useEffect(() => {
       	</CardContent>
     	</Card>
     	{/* ===============================================
-        	メンバーメモ
+        	月別メンバーメモ
     	=============================================== */}
     	<section className="mt-5 w-[704px] rounded-3xl border bg-white p-5 shadow-xl">
       	<div className="mb-5">
         	<h2 className="text-xl font-bold">
-          	メンバーメモ
+          	{year}年{month + 1}月のメンバーメモ
         	</h2>
         	<p className="mt-1 text-sm text-slate-500">
-          	全員のメモを確認できます。
+          	この月のメモを表示しています。
           	編集できるのは自分のメモだけです。
         	</p>
       	</div>
       	{/* メモ読み込み中 */}
-      	{memoLoading && (
+      	{(memoLoading ||
+        	loadedMemoMonth !== targetMonth) && (
         	<div className="mb-4 flex items-center gap-2 text-sm text-blue-600">
           	<Loader2 className="h-4 w-4 animate-spin" />
-          	メモを読み込み中...
+          	{year}年{month + 1}月のメモを読み込み中...
         	</div>
       	)}
-      	{/* メンバーがいない場合 */}
+      	{/* メンバー情報がない場合 */}
       	{profiles.length === 0 && (
         	<p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">
           	メンバー情報を読み込み中です。
@@ -749,10 +914,15 @@ useEffect(() => {
       	{/* メンバー別メモ */}
       	<div className="space-y-4">
         	{profiles.map((profile) => {
-          	const isMe = profile.id === user.id;
+          	const isMe =
+            	profile.id === user.id;
           	const image =
             	profile.avatar_url ||
-            	fallbackAvatar(profile.display_name);
+            	fallbackAvatar(
+              	profile.display_name
+            	);
+          	const isCurrentMonthLoaded =
+            	loadedMemoMonth === targetMonth;
           	return (
             	<div
               	key={profile.id}
@@ -791,14 +961,24 @@ useEffect(() => {
               	{isMe ? (
                 	<>
                   	<textarea
-                    	value={myMemoDraft}
+                    	value={
+                      	isCurrentMonthLoaded
+                        	? myMemoDraft
+                        	: ""
+                    	}
                     	onChange={(event) => {
-                      	setMyMemoDraft(event.target.value);
+                      	setMyMemoDraft(
+                        	event.target.value
+                      	);
                       	setMemoMessage("");
                     	}}
-                    	disabled={memoLoading || memoSaving}
+                    	disabled={
+                      	memoLoading ||
+                      	memoSaving ||
+                      	!isCurrentMonthLoaded
+                    	}
                     	rows={4}
-                    	placeholder="予定に関する補足や希望時間などを入力してください"
+                    	placeholder={`year年{month + 1}月の予定に関する補足や希望時間などを入力してください`}
                     	className="w-full resize-y rounded-xl border border-blue-200 bg-white p-3 text-sm leading-6 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:opacity-60"
                   	/>
                   	<div className="mt-2 flex items-center justify-between">
@@ -807,7 +987,11 @@ useEffect(() => {
                     	</span>
                     	<Button
                       	type="button"
-                      	disabled={memoSaving || memoLoading}
+                      	disabled={
+                        	memoSaving ||
+                        	memoLoading ||
+                        	!isCurrentMonthLoaded
+                      	}
                       	onClick={saveMyMemo}
                       	className="rounded-xl bg-blue-600 px-5 text-white hover:bg-blue-700"
                     	>
@@ -825,7 +1009,9 @@ useEffect(() => {
               	) : (
                 	/* 他人のメモ */
                 	<div className="min-h-[76px] whitespace-pre-wrap break-words rounded-xl border border-slate-200 bg-white p-3 text-sm leading-6 text-slate-600">
-                  	{memos[profile.id]?.trim()
+                  	{!isCurrentMonthLoaded
+                    	? "読み込み中..."
+                    	: memos[profile.id]?.trim()
                     	? memos[profile.id]
                     	: "メモはまだありません。"}
                 	</div>
@@ -839,7 +1025,10 @@ useEffect(() => {
         	<Button
           	variant="outline"
           	onClick={loadMemos}
-          	disabled={memoLoading || memoSaving}
+          	disabled={
+            	memoLoading ||
+            	memoSaving
+          	}
           	className="rounded-xl"
         	>
           	<RotateCcw className="mr-2 h-4 w-4" />
@@ -858,13 +1047,26 @@ useEffect(() => {
         	animate={{ opacity: 1 }}
         	exit={{ opacity: 0 }}
         	className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4"
-        	onClick={() => setSelectedDate(null)}
+        	onClick={() =>
+          	setSelectedDate(null)
+        	}
       	>
         	<motion.div
-          	initial={{ y: 30, opacity: 0 }}
-          	animate={{ y: 0, opacity: 1 }}
-          	exit={{ y: 30, opacity: 0 }}
-          	onClick={(e) => e.stopPropagation()}
+          	initial={{
+            	y: 30,
+            	opacity: 0,
+          	}}
+          	animate={{
+            	y: 0,
+            	opacity: 1,
+          	}}
+          	exit={{
+            	y: 30,
+            	opacity: 0,
+          	}}
+          	onClick={(e) =>
+            	e.stopPropagation()
+          	}
           	className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl"
         	>
           	{/* 日付 */}
@@ -882,7 +1084,9 @@ useEffect(() => {
             	<Button
               	variant="ghost"
               	size="icon"
-              	onClick={() => setSelectedDate(null)}
+              	onClick={() =>
+                	setSelectedDate(null)
+              	}
             	>
               	<X />
             	</Button>
@@ -896,14 +1100,18 @@ useEffect(() => {
                 	: "未回答"}
             	</p>
             	<div className="grid grid-cols-4 gap-2">
-              	{(Object.entries(statusMeta) as [
-                	Status,
-                	(typeof statusMeta)[Status]
-              	][]).map(([key, meta]) => (
+              	{(
+                	Object.entries(statusMeta) as [
+                  	Status,
+                  	(typeof statusMeta)[Status]
+                	][]
+              	).map(([key, meta]) => (
                 	<button
                   	key={key}
                   	disabled={saving}
-                  	onClick={() => saveStatus(key)}
+                  	onClick={() =>
+                    	saveStatus(key)
+                  	}
                   	className={`rounded-2xl border p-3 text-center disabled:opacity-50 ${
                     	meta.tone
                   	} ${
@@ -944,13 +1152,17 @@ useEffect(() => {
           	</div>
           	{/* 〇 △ × 一覧 */}
           	<div className="mt-6 space-y-5">
-            	{(Object.entries(statusMeta) as [
-              	Status,
-              	(typeof statusMeta)[Status]
-            	][]).map(([status, meta]) => {
+            	{(
+              	Object.entries(statusMeta) as [
+                	Status,
+                	(typeof statusMeta)[Status]
+              	][]
+            	).map(([status, meta]) => {
               	const list = profiles.filter(
                 	(profile) =>
-                  	selectedStatuses[profile.id] === status
+                  	selectedStatuses[
+                    	profile.id
+                  	] === status
               	);
               	return (
                 	<section key={status}>
@@ -977,7 +1189,9 @@ useEffect(() => {
                           	<img
                             	src={
                               	profile.avatar_url ||
-                              	fallbackAvatar(profile.display_name)
+                              	fallbackAvatar(
+                                	profile.display_name
+                              	)
                             	}
                             	alt={profile.display_name}
                             	className="h-8 w-8 rounded-full"
@@ -1000,7 +1214,9 @@ useEffect(() => {
           	<Button
             	variant="outline"
             	className="mt-6 w-full rounded-xl"
-            	onClick={() => setSelectedDate(null)}
+            	onClick={() =>
+              	setSelectedDate(null)
+            	}
           	>
             	閉じる
           	</Button>
