@@ -84,7 +84,8 @@ function localDateKey(date: Date) {
   const d = String(
 	date.getDate()
   ).padStart(2, "0");
-  return `y-{m}-${d}`;
+  return `${y}-${m}-${d}`;
+
 }
 function monthRange(year: number, month: number) {
   return {
