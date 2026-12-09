@@ -99,12 +99,12 @@ function JoinGroupContent() {
 	setState("joining");
 	setMessage("");
 	const { data, error } =
-  	await supabase.rpc(
-    	"join_schedule_group",
-    	{
-      	p_invite_code: inviteCode,
-    	}
-  	);
+  await supabase.rpc(
+    "join_schedule_group",
+    {
+      invite_code_input: inviteCode,
+    }
+  );
 	if (error) {
   	setMessage(error.message);
   	setState("error");
