@@ -322,16 +322,63 @@ const [inviteMessage, setInviteMessage] =
     );
   }
 
+if (data.user) {
+  await supabase
+    .from("profiles")
+    .upsert(
+      {
+        id: data.user.id,
+        discord_user_id:
+          data.user.user_metadata?.provider_id ??
+          "",
+        display_name:
+          data.user.user_metadata?.full_name ??
+          data.user.user_metadata?.name ??
+          "ユーザー",
+        avatar_url:
+          data.user.user_metadata?.avatar_url ??
+          "",
+      },
+      {
+        onConflict: "id",
+      }
+    );
+}
+
   setUser(data.user ?? null);
   setAuthLoading(false);
 });
 	const { data: listener } =
   	supabase.auth.onAuthStateChange(
-    	(_event, session) => {
-      	if (!mounted) return;
-      	setUser(session?.user ?? null);
-      	setAuthLoading(false);
-    	}
+    	async (_event, session) => {
+  if (!mounted) return;
+
+  if (session?.user) {
+    await supabase
+      .from("profiles")
+      .upsert(
+        {
+          id: session.user.id,
+          discord_user_id:
+            session.user.user_metadata?.provider_id ??
+            "",
+          display_name:
+            session.user.user_metadata?.full_name ??
+            session.user.user_metadata?.name ??
+            "ユーザー",
+          avatar_url:
+            session.user.user_metadata?.avatar_url ??
+            "",
+        },
+        {
+          onConflict: "id",
+        }
+      );
+  }
+
+  setUser(session?.user ?? null);
+  setAuthLoading(false);
+}
   	);
 	return () => {
   	mounted = false;
