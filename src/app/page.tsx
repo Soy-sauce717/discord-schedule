@@ -519,6 +519,13 @@ useEffect(() => {
 // =====================================================
 // 新しいグループを作成
 // =====================================================
+
+
+const isAdmin =
+  user?.id ===
+  "24e3e0be-4cd6-476f-a115-ee057c23cc40";
+
+
 const createGroup = async () => {
   const name = newGroupName.trim();
   if (!name || groupCreating) return;
@@ -988,21 +995,20 @@ console.log("MEMO ERROR", error);
       	className="h-10 w-full rounded-xl border bg-white px-3 text-sm"
     	/>
 
-    	<Button
-      	onClick={createGroup}
-      	disabled={
-        	groupCreating ||
-        	!newGroupName.trim()
-      	}
-      	className="mt-3 bg-blue-600 text-white"
-    	>
-      	{groupCreating
-        	? "作成中..."
-        	: "グループを作成"}
-    	</Button>
-
-  	</div>
-	)}
+    	{isAdmin && (
+  <Button
+    onClick={createGroup}
+    disabled={
+      groupCreating ||
+      !newGroupName.trim()
+    }
+    className="mt-3 bg-blue-600 text-white"
+  >
+    {groupCreating
+      ? "作成中..."
+      : "グループを作成"}
+  </Button>
+)}
 
   </div>
 
