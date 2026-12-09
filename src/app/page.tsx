@@ -1065,7 +1065,7 @@ console.log("MEMO ERROR", error);
 
   </div>
 )}
-
+)}
   {/* 招待URL発行 */}
 
   <div className="mt-4">
