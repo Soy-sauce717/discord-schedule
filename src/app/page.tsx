@@ -1106,12 +1106,6 @@ console.log("MEMO ERROR", error);
 	</p>
   )}
 
-  {/* 現在の開発状態 */}
-
-  <div className="mt-4 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-700">
-	現在はグループ切り替え準備中です。
-	予定とメモの表示はまだ切り替わりません。
-  </div>
 
 </section>
 
