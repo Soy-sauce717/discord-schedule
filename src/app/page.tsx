@@ -35,6 +35,15 @@ type Profile = {
   display_name: string;
   avatar_url: string | null;
 };
+// =====================================================
+// グループ情報
+// =====================================================
+type Group = {
+  id: string;
+  name: string;
+  created_by: string;
+};
+
 type ScheduleRow = {
   user_id: string;
   schedule_date: string;
@@ -191,6 +200,44 @@ export default function SupabaseScheduleCalendar() {
   const [profiles, setProfiles] = useState<
 	Profile[]
   >([]);
+
+// =====================================================
+// グループ用State
+// =====================================================
+
+const [groups, setGroups] = useState<Group[]>([]);
+
+const [selectedGroupId, setSelectedGroupId] =
+  useState<string>("");
+
+const [groupLoading, setGroupLoading] =
+  useState(false);
+
+const [groupMessage, setGroupMessage] =
+  useState("");
+
+const [newGroupName, setNewGroupName] =
+  useState("");
+
+const [groupCreating, setGroupCreating] =
+  useState(false);
+
+const [showGroupCreate, setShowGroupCreate] =
+  useState(false);
+
+// =====================================================
+// 招待URL用State
+// =====================================================
+
+const [inviteUrl, setInviteUrl] = useState("");
+
+const [inviteCreating, setInviteCreating] =
+  useState(false);
+
+const [inviteMessage, setInviteMessage] =
+  useState("");
+
+
   const [statuses, setStatuses] =
 	useState<DayStatusMap>({});
   const [selectedDate, setSelectedDate] =
@@ -310,12 +357,13 @@ export default function SupabaseScheduleCalendar() {
       	)
       	.order("display_name"),
     	supabase
-      	.from("schedules")
-      	.select(
-        	"user_id, schedule_date, status"
-      	)
-      	.gte("schedule_date", start)
-      	.lt("schedule_date", end),
+  .from("schedules")
+  .select(
+    "user_id, schedule_date, status"
+  )
+  .eq("group_id", selectedGroupId)
+  .gte("schedule_date", start)
+  .lt("schedule_date", end)
   	]);
 	if (
   	profilesResult.error ||
@@ -329,10 +377,7 @@ export default function SupabaseScheduleCalendar() {
   	setCalendarLoading(false);
   	return;
 	}
-	setProfiles(
-  	(profilesResult.data ?? []) as Profile[]
-	);
-	const next: DayStatusMap = {};
+		const next: DayStatusMap = {};
 	(
   	(schedulesResult.data ?? []) as ScheduleRow[]
 	).forEach((row) => {
@@ -342,7 +387,7 @@ export default function SupabaseScheduleCalendar() {
 	});
 	setStatuses(next);
 	setCalendarLoading(false);
-  }, [user?.id, year, month]);
+}, [user?.id, year, month, selectedGroupId]);
   useEffect(() => {
 	loadMonth();
   }, [loadMonth]);
@@ -370,8 +415,11 @@ const loadMemos = useCallback(async () => {
 
   const { data, error } = await supabase
     .from("memos")
-    .select("user_id, memo_month, content")
-    .eq("memo_month", targetMonth);
+.select(
+  "user_id, memo_month, content"
+)
+.eq("group_id", selectedGroupId)
+.eq("memo_month", targetMonth)
 
   console.log("MEMO DATA", data);
   console.log("MEMO ERROR", error);
@@ -399,7 +447,7 @@ const loadMemos = useCallback(async () => {
   setMyMemoDraft(next[user.id] ?? "");
   setLoadedMemoMonth(targetMonth);
   setMemoLoading(false);
-}, [user?.id, targetMonth]);
+}, [user?.id, targetMonth, selectedGroupId]);
 
 useEffect(() => {
   loadMemos();
@@ -408,6 +456,146 @@ useEffect(() => {
     memoRequestId.current += 1;
   };
 }, [loadMemos]);
+
+
+// =====================================================
+// 所属グループ一覧取得
+// =====================================================
+const loadGroups = useCallback(async () => {
+  if (!user) return;
+  setGroupLoading(true);
+  setGroupMessage("");
+  const { data, error } = await supabase.rpc(
+	"get_my_groups"
+  );
+  if (error) {
+	setGroupMessage(
+  	`グループ取得エラー：${error.message}`
+	);
+	setGroupLoading(false);
+	return;
+  }
+  const list = (data ?? []) as Group[];
+  setGroups(list);
+  setSelectedGroupId((current) => {
+	if (
+  	current &&
+  	list.some((group) => group.id === current)
+	) {
+  	return current;
+	}
+	return list[0]?.id ?? "";
+  });
+  setGroupLoading(false);
+}, [user?.id]);
+useEffect(() => {
+  loadGroups();
+}, [loadGroups]);
+// =====================================================
+// 選択グループのメンバー取得
+// =====================================================
+const loadGroupMembers = useCallback(async () => {
+  if (!user || !selectedGroupId) return;
+  const { data, error } = await supabase.rpc(
+	"get_group_members",
+	{
+  	p_group_id: selectedGroupId,
+	}
+  );
+  if (error) {
+	console.error(
+  	"グループメンバー取得エラー:",
+  	error.message
+	);
+	return;
+  }
+  setProfiles((data ?? []) as Profile[]);
+
+console.log("選択グループのメンバー:", data);
+}, [user?.id, selectedGroupId]);
+useEffect(() => {
+  loadGroupMembers();
+}, [loadGroupMembers]);
+// =====================================================
+// 新しいグループを作成
+// =====================================================
+const createGroup = async () => {
+  const name = newGroupName.trim();
+  if (!name || groupCreating) return;
+  setGroupCreating(true);
+  setGroupMessage("");
+  const { data, error } = await supabase.rpc(
+	"create_schedule_group",
+	{
+  	group_name: name,
+	}
+  );
+  if (error) {
+	setGroupMessage(
+  	`グループ作成エラー：${error.message}`
+	);
+  } else {
+	setNewGroupName("");
+	setShowGroupCreate(false);
+	await loadGroups();
+	if (data) {
+  	setSelectedGroupId(data as string);
+	}
+	setGroupMessage(
+  	`「${name}」を作成しました。`
+	);
+  }
+  setGroupCreating(false);
+};
+// =====================================================
+// 招待URL発行
+// =====================================================
+const createInvite = async () => {
+  if (!selectedGroupId || inviteCreating) return;
+
+  setInviteCreating(true);
+  setInviteMessage("");
+  setInviteUrl("");
+
+  const { data, error } = await supabase.rpc(
+	"create_group_invite",
+	{
+  	target_group_id: selectedGroupId,
+	}
+  );
+
+  if (error) {
+	setInviteMessage(
+  	`招待URL発行エラー：${error.message}`
+	);
+  } else if (data) {
+	const url =
+  	`${window.location.origin}/join/${data}`;
+
+	setInviteUrl(url);
+	setInviteMessage("招待URLを発行しました。");
+  }
+
+  setInviteCreating(false);
+};
+
+// =====================================================
+// 招待URLをコピー
+// =====================================================
+const copyInviteUrl = async () => {
+  if (!inviteUrl) return;
+  try {
+	await navigator.clipboard.writeText(inviteUrl);
+	setInviteMessage(
+  	"招待URLをコピーしました。"
+	);
+  } catch {
+	setInviteMessage(
+  	"コピーできませんでした。URLを手動でコピーしてください。"
+	);
+  }
+};
+
 
   // =====================================================
   // Discordログイン
@@ -445,6 +633,9 @@ useEffect(() => {
 	setProfiles([]);
 	setStatuses({});
 	setMemos({});
+setGroups([]);
+setSelectedGroupId("");
+setGroupMessage("");
 	setMyMemoDraft("");
 	setLoadedMemoMonth(null);
 	setSelectedDate(null);
@@ -464,16 +655,16 @@ useEffect(() => {
 	const { error } = await supabase
   	.from("schedules")
   	.upsert(
-    	{
-      	user_id: user.id,
-      	schedule_date: scheduleDate,
-      	status,
-    	},
-    	{
-      	onConflict:
-        	"user_id,schedule_date",
-    	}
-  	);
+{
+  user_id: user.id,
+  group_id: selectedGroupId,
+  schedule_date: scheduleDate,
+  status,
+},
+{
+  onConflict: "user_id,group_id,schedule_date",
+}
+);
 	if (error) {
   	setMessage(
     	`保存できませんでした：${error.message}`
@@ -506,8 +697,9 @@ useEffect(() => {
 	const { error } = await supabase
   	.from("schedules")
   	.delete()
-  	.eq("user_id", user.id)
-  	.eq("schedule_date", scheduleDate);
+.eq("user_id", user.id)
+.eq("group_id", selectedGroupId)
+.eq("schedule_date", scheduleDate);
 	if (error) {
   	setMessage(
     	`未回答に戻せませんでした：${error.message}`
@@ -554,8 +746,9 @@ useEffect(() => {
   	const { error } = await supabase
     	.from("memos")
     	.delete()
-    	.eq("user_id", user.id)
-    	.eq("memo_month", savingMonth);
+.eq("user_id", user.id)
+.eq("group_id", selectedGroupId)
+.eq("memo_month", savingMonth);
   	if (error) {
     	setMemoMessage(
       	`メモを削除できませんでした：${error.message}`
@@ -582,16 +775,17 @@ useEffect(() => {
 	// -------------------------------------------------
 	const { data, error } = await supabase
   .from("memos")
-  .upsert(
-    {
-      user_id: user.id,
-      memo_month: savingMonth,
-      content: memo,
-    },
-    {
-      onConflict: "user_id,memo_month",
-    }
-  )
+ .upsert(
+{
+  user_id: user.id,
+  group_id: selectedGroupId,
+  memo_month: savingMonth,
+  content: memo,
+},
+{
+  onConflict: "user_id,group_id,memo_month",
+}
+)
   .select();
 
 console.log("MEMO DATA", data);
@@ -665,7 +859,14 @@ console.log("MEMO ERROR", error);
         	ヘッダー
     	=============================================== */}
     	<header className="mb-5 flex items-end justify-between gap-3">
-      	<div>
+      
+
+<div>
+
+
+
+
+
         	<div className="mb-1 flex items-center gap-2 text-sm font-semibold text-blue-600">
           	<CalendarDays className="h-4 w-4" />
           	予定管理
@@ -709,9 +910,181 @@ console.log("MEMO ERROR", error);
         	</Button>
       	</div>
     	</header>
-    	{/* ===============================================
-        	カレンダー
-    	=============================================== */}
+
+
+
+{/* ===============================================
+	グループ選択・作成・招待
+=============================================== */}
+<section className="mb-5 w-[704px] rounded-2xl border bg-white p-4 shadow-sm">
+
+  {/* グループ選択 */}
+
+  <div className="flex items-center justify-between gap-4">
+
+	<div>
+  	<h2 className="text-sm font-semibold text-slate-700">
+    	グループ
+  	</h2>
+
+  	<p className="mt-1 text-xs text-slate-400">
+    	所属しているグループを選択できます。
+  	</p>
+	</div>
+
+	<select
+  	value={selectedGroupId}
+  	onChange={(e) => {
+    	setSelectedGroupId(e.target.value);
+    	setInviteUrl("");
+    	setInviteMessage("");
+  	}}
+  	disabled={groupLoading || groups.length === 0}
+  	className="h-10 w-[250px] rounded-xl border border-slate-200 bg-white px-3 text-sm"
+	>
+  	{groups.length === 0 && (
+    	<option value="">
+      	グループなし
+    	</option>
+  	)}
+  
+	{groups.map((group) => (
+    	<option key={group.id} value={group.id}>
+      	{group.name}
+    	</option>
+  	))}
+	</select>
+
+  </div>
+
+  {/* グループ作成 */}
+
+  <div className="mt-4">
+
+	<Button
+  	variant="outline"
+  	onClick={() =>
+    	setShowGroupCreate(!showGroupCreate)
+  	}
+	>
+  	＋ グループ作成
+	</Button>
+
+	{showGroupCreate && (
+  	<div className="mt-3 rounded-xl border bg-slate-50 p-4">
+
+    	<p className="mb-2 text-sm font-semibold">
+      	新しいグループ名
+    	</p>
+
+    	<input
+      	type="text"
+      	value={newGroupName}
+      	onChange={(e) =>
+        	setNewGroupName(e.target.value)
+      	}
+      	maxLength={50}
+      	placeholder="例：ゲーム仲間"
+      	className="h-10 w-full rounded-xl border bg-white px-3 text-sm"
+    	/>
+
+    	<Button
+      	onClick={createGroup}
+      	disabled={
+        	groupCreating ||
+        	!newGroupName.trim()
+      	}
+      	className="mt-3 bg-blue-600 text-white"
+    	>
+      	{groupCreating
+        	? "作成中..."
+        	: "グループを作成"}
+    	</Button>
+
+  	</div>
+	)}
+
+  </div>
+
+  {/* 招待URL発行 */}
+
+  <div className="mt-4">
+
+	<Button
+  	variant="outline"
+  	onClick={createInvite}
+  	disabled={
+    	inviteCreating ||
+    	!selectedGroupId
+  	}
+	>
+  	{inviteCreating
+    	? "発行中..."
+    	: "🔗 招待URLを発行"}
+	</Button>
+
+	{inviteUrl && (
+  	<div className="mt-3 rounded-xl border border-blue-200 bg-blue-50 p-4">
+
+    	<p className="mb-2 text-sm font-semibold text-blue-800">
+      	招待URL
+    	</p>
+
+    	<input
+      	type="text"
+      	value={inviteUrl}
+      	readOnly
+      	onFocus={(e) => e.target.select()}
+      	className="w-full rounded-lg border bg-white p-2 text-sm"
+    	/>
+
+    	<Button
+      	onClick={copyInviteUrl}
+      	className="mt-3 bg-blue-600 text-white"
+    	>
+      	URLをコピー
+    	</Button>
+
+    	<p className="mt-2 text-xs text-slate-500">
+      	招待URLの有効期限は発行から30日間です。
+    	</p>
+
+  	</div>
+	)}
+
+	{inviteMessage && (
+  	<p className="mt-2 text-sm text-blue-700">
+    	{inviteMessage}
+  	</p>
+	)}
+
+  </div>
+
+  {/* メッセージ */}
+
+  {groupLoading && (
+	<p className="mt-3 text-sm text-blue-600">
+  	グループを読み込み中...
+	</p>
+  )}
+
+  {groupMessage && (
+	<p className="mt-3 text-sm text-red-600">
+  	{groupMessage}
+	</p>
+  )}
+
+  {/* 現在の開発状態 */}
+
+  <div className="mt-4 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-700">
+	現在はグループ切り替え準備中です。
+	予定とメモの表示はまだ切り替わりません。
+  </div>
+
+</section>
+
+
+{/* カレンダー */}
     	<Card className="h-[768px] w-[704px] overflow-hidden rounded-3xl bg-white shadow-xl">
       	<CardHeader className="h-[80px] border-b px-5 py-4">
         	<div className="flex h-full items-center justify-between">
@@ -1250,3 +1623,5 @@ console.log("MEMO ERROR", error);
 	</main>
   );
 }
+
+
