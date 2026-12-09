@@ -1016,7 +1016,6 @@ console.log("MEMO ERROR", error);
   </div>
 
  {/* グループ作成 */}
-
 {isAdmin && (
   <div className="mt-4">
 
@@ -1030,41 +1029,14 @@ console.log("MEMO ERROR", error);
     </Button>
 
     {showGroupCreate && (
+      <div className="mt-3 rounded-xl border bg-slate-50 p-4">
 
-  	<div className="mt-3 rounded-xl border bg-slate-50 p-4">
+        ...
 
-    	<p className="mb-2 text-sm font-semibold">
-      	新しいグループ名
-    	</p>
-
-    	<input
-      	type="text"
-      	value={newGroupName}
-      	onChange={(e) =>
-        	setNewGroupName(e.target.value)
-      	}
-      	maxLength={50}
-      	placeholder="例：ゲーム仲間"
-      	className="h-10 w-full rounded-xl border bg-white px-3 text-sm"
-    	/>
-
-    	{isAdmin && (
-  <Button
-    onClick={createGroup}
-    disabled={
-      groupCreating ||
-      !newGroupName.trim()
-    }
-    className="mt-3 bg-blue-600 text-white"
-  >
-    {groupCreating
-      ? "作成中..."
-      : "グループを作成"}
-  </Button>
-)}
+      </div>
+    )}
 
   </div>
-)}
 )}
   {/* 招待URL発行 */}
 
