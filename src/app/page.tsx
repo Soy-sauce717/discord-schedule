@@ -1015,20 +1015,22 @@ console.log("MEMO ERROR", error);
 
   </div>
 
-  {/* グループ作成 */}
+ {/* グループ作成 */}
 
+{isAdmin && (
   <div className="mt-4">
 
-	<Button
-  	variant="outline"
-  	onClick={() =>
-    	setShowGroupCreate(!showGroupCreate)
-  	}
-	>
-  	＋ グループ作成
-	</Button>
+    <Button
+      variant="outline"
+      onClick={() =>
+        setShowGroupCreate(!showGroupCreate)
+      }
+    >
+      ＋ グループ作成
+    </Button>
 
-	{showGroupCreate && (
+    {showGroupCreate && (
+
   	<div className="mt-3 rounded-xl border bg-slate-50 p-4">
 
     	<p className="mb-2 text-sm font-semibold">
@@ -1062,6 +1064,7 @@ console.log("MEMO ERROR", error);
 )}
 
   </div>
+)}
 
   {/* 招待URL発行 */}
 
