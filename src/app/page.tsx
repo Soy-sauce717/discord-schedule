@@ -326,19 +326,15 @@ if (data.user) {
   const result = await supabase
     .from("profiles")
     .upsert(
-      {
-        id: data.user.id,
-        discord_user_id:
-          data.user.user_metadata?.provider_id ??
-          "",
-        display_name:
-          data.user.user_metadata?.full_name ??
-          data.user.user_metadata?.name ??
-          "ユーザー",
-        avatar_url:
-          data.user.user_metadata?.avatar_url ??
-          "",
-      },
+  {
+    id: data.user.id,
+    discord_user_id:
+      data.user.user_metadata?.provider_id ??
+      "",
+    avatar_url:
+      data.user.user_metadata?.avatar_url ??
+      "",
+  },
       {
         onConflict: "id",
       }
@@ -363,11 +359,7 @@ if (data.user) {
           discord_user_id:
             session.user.user_metadata?.provider_id ??
             "",
-          display_name:
-            session.user.user_metadata?.full_name ??
-            session.user.user_metadata?.name ??
-            "ユーザー",
-          avatar_url:
+                   avatar_url:
             session.user.user_metadata?.avatar_url ??
             "",
         },
