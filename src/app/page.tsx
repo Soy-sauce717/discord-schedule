@@ -573,6 +573,9 @@ const isAdmin =
   user?.id ===
   "24e3e0be-4cd6-476f-a115-ee057c23cc40";
 
+console.log("USER ID", user?.id);
+console.log("IS ADMIN", isAdmin);
+
 
 const createGroup = async () => {
   const name = newGroupName.trim();
