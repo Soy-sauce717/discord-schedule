@@ -309,7 +309,7 @@ const [inviteMessage, setInviteMessage] =
 	let mounted = true;
 	supabase.auth
   	.getUser()
-  	.then(({ data, error }) => {
+  	.then(async ({ data, error }) => {
   console.log("AUTH DATA", data);
   console.log("AUTH ERROR", error);
 
@@ -323,7 +323,7 @@ const [inviteMessage, setInviteMessage] =
   }
 
 if (data.user) {
-  await supabase
+  const result = await supabase
     .from("profiles")
     .upsert(
       {
@@ -343,8 +343,9 @@ if (data.user) {
         onConflict: "id",
       }
     );
-}
 
+  console.log("PROFILE UPSERT", result);
+}
   setUser(data.user ?? null);
   setAuthLoading(false);
 });
